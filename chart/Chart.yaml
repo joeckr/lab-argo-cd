@@ -2,8 +2,8 @@ apiVersion: v2
 name: argo-cd-homelab
 description: Argo CD for the homelab (Talos, restricted PSS, Longhorn, Traefik Gateway API, Zitadel OIDC, Forgejo)
 type: application
-version: 0.2.1
-appVersion: "v3.6.2"
+version: 0.1.0
+appVersion: "0.1.0"
 dependencies:
   - name: argo-cd
     version: 10.18.2
