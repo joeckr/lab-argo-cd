@@ -1,20 +1,38 @@
 [tools]
-betterleaks = "latest"
+betterleaks = "1.8.1"
 "go:github.com/google/addlicense" = "v1.2.0"
 trivy = "v0.74.0"
 helm = "v3.14.0"
 actionlint = "v1.7.1"
-shellcheck = "latest"
-zizmor = "latest"
-hk = "latest"
-pkl = "latest"
-tombi = "latest"
-yamllint = "latest"
+shellcheck = "0.11.0"
+zizmor = "1.30.1"
+hk = "2.0.1"
+pkl = "0.32.1"
+tombi = "1.5.5"
+yamllint = "1.38.0"
 
 [tasks.install]
-description = "Install tools, hook up hooks, and prepare environment"
+description = "Install tools, hook up hooks, configure repo settings, and prepare environment"
+depends = ["repo-settings"]
 run = """
 hk install --mise
+"""
+
+[tasks.repo-settings]
+description = "Configure GitHub repository settings, security alerts, and default-branch protection ruleset"
+run = """
+if command -v gh >/dev/null 2>&1 && git remote get-url origin >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  gh repo edit --delete-branch-on-merge --enable-auto-merge || true
+  gh api -X PUT 'repos/{owner}/{repo}/vulnerability-alerts' >/dev/null 2>&1 || true
+  gh api -X PUT 'repos/{owner}/{repo}/automated-security-fixes' >/dev/null 2>&1 || true
+  payload='{"name":"Protect default branch","target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}'
+  ruleset_id="$(gh api 'repos/{owner}/{repo}/rulesets' --jq '.[] | select(.name == "Protect default branch") | .id' 2>/dev/null | head -n1 || true)"
+  if [ -n "$ruleset_id" ]; then
+    printf '%s' "$payload" | gh api -X PUT "repos/{owner}/{repo}/rulesets/$ruleset_id" --input - >/dev/null 2>&1 || true
+  else
+    printf '%s' "$payload" | gh api -X POST 'repos/{owner}/{repo}/rulesets' --input - >/dev/null 2>&1 || true
+  fi
+fi
 """
 
 [tasks.hk]
@@ -28,21 +46,21 @@ hk check --all
 description = "Lint Helm chart"
 depends = ["helm-d"]
 run = """
-helm lint chart/
+helm lint deploy/helm/
 """
 
 [tasks.helm-t]
 description = "Render Helm chart templates"
 depends = ["helm-d"]
 run = """
-helm template argocd chart/ --namespace argocd > rendered.yaml
+helm template argocd deploy/helm/ --namespace argocd > rendered.yaml
 """
 
 [tasks.helm-i]
 description = "Install Helm chart"
 depends = ["helm-d"]
 run = """
-helm upgrade --install argocd chart/ --namespace argocd --create-namespace
+helm upgrade --install argocd deploy/helm/ --namespace argocd --create-namespace
 """
 
 [tasks.helm-u]
@@ -54,7 +72,13 @@ helm uninstall argocd --namespace argocd
 [tasks.helm-d]
 description = "Build Helm chart dependencies"
 run = """
-helm dependency build chart/
+helm dependency build deploy/helm/
+"""
+
+[tasks.trivy-config]
+description = "Scan deploy/ for IaC misconfigurations with Trivy"
+run = """
+trivy config --severity CRITICAL,HIGH --exit-code 1 deploy
 """
 
 [tasks.trivy-fs]

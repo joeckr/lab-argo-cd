@@ -10,6 +10,11 @@ httpRoute:
 argo-cd:
   global:
     domain: argo.joeckr.dev
+    image:
+      repository: dhi.io/argocd
+      tag: 3.6.7-debian13
+    imagePullSecrets:
+      - name: dhi-registry
     # Restricted Pod Security Standard for every component.
     securityContext:
       runAsNonRoot: true
